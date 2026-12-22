@@ -24,3 +24,31 @@ def make_eml(frm="Ann Client <ann@example.com>", to=f"Hartley & Co <{FIRM}>", su
 @pytest.fixture
 def eml():
     return make_eml
+
+
+def photo(lines, blur=0, size=(900, 400), fmt="JPEG") -> bytes:
+    import io
+
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    font = None
+    for p in ["/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+              "/usr/share/fonts/google-noto/NotoSans-Regular.ttf"]:
+        if Path(p).exists():
+            font = ImageFont.truetype(p, 48)
+            break
+    img = Image.new("RGB", size, "white")
+    d = ImageDraw.Draw(img)
+    for i, t in enumerate(lines):
+        d.text((40, 40 + i * 90), t, fill="black", font=font or ImageFont.load_default(48))
+    if blur:
+        img = img.filter(ImageFilter.GaussianBlur(blur))
+    buf = io.BytesIO()
+    img.save(buf, fmt)
+    return buf.getvalue()
+
+
+def att(name, ctype, data):
+    import hashlib
+
+    from hartley.mail import Attachment
+    return Attachment(name, ctype, hashlib.sha256(data).hexdigest(), len(data), data)

@@ -90,6 +90,12 @@ def redact_pdf(data: bytes) -> tuple[bytes, Counter]:
 
 # ---------- Images: black boxes over OCR-located identifiers ----------
 def redact_image(data: bytes) -> tuple[bytes, Counter]:
+    out, found, _, _ = redact_image_detail(data)
+    return out, found
+
+
+def redact_image_detail(data: bytes):
+    """Returns (redacted_jpeg, findings, ocr_segments_before, ocr_text_after)."""
     import io
 
     from PIL import ImageDraw
@@ -130,6 +136,7 @@ def redact_image(data: bytes) -> tuple[bytes, Counter]:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=90)
     out = buf.getvalue()
-    if contains_sensitive(ocr_text(out)):  # fail closed
+    after = ocr_text(out)
+    if contains_sensitive(after):  # fail closed
         raise RedactionError("image still shows identifier-shaped text after redaction")
-    return out, found
+    return out, found, segs, after
