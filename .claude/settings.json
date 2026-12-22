@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./Hartley_ANSWER_KEY_keep_private/**)",
+      "Bash(*Hartley_ANSWER_KEY*)",
+      "Read(./output/**/*.original*)",
+      "Read(~/.config/hartley/**)",
+      "Bash(*~/.config/hartley*)"
+    ]
+  }
+}

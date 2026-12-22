@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+*.token
+client_secret*.json
+credentials*.json
+token*.json
+# answer key must never be committed or read by the builder before evaluation
+Hartley_ANSWER_KEY_keep_private/
+# runtime output (redacted client data, logs, db)
+output/
+*.sqlite
+*.db
+.directory
+
+# client materials never go to the (public) remote
+Hartley_Co_Full_Dataset/
+Hartley_and_Co_Case_Study.pdf
