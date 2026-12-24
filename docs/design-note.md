@@ -51,10 +51,10 @@ It watches the test inbox, works out which client sent each email, reads every a
 - Hosting on a small AU cloud VM if not run on an office PC: ~$20–40/month.
 - **Total: about $25–55/month**, under the $150 budget.
 
-## Questions needing answers before week 2
-1. The case study says FY 2026-27, but the test data is 2025-26. Should the year be a setting, with 2025-26 for the test? **(confirm)**
-2. Which 8 clients and 12 emails are the acceptance test pack?
-3. Are sole traders in scope as individual returns? Companies and trusts are out.
-4. Who gets failure alerts and the daily summary, and by what channel?
-5. Is AI on redacted text via Bedrock Sydney acceptable? Otherwise we use rules only.
-6. After a redacted copy is filed, should the original email with a typed TFN be moved out of the inbox (needs extra Gmail permission)?
+## Decisions we made (client to confirm at go-live; full list in `docs/decisions.md`)
+1. **Year:** 2025-26 for the test data (a setting; documents are also checked by their own dates).
+2. **Scope:** employees, investors, rental owners and sole traders. Companies and trusts are out of the pilot.
+3. **Cloud AI:** none in the pilot. Everything runs on our machine with fixed rules.
+4. **Mailbox:** we never change or delete anything in the inbox. Staff are warned when a client emails a TFN.
+5. **Unreadable or risky items:** parked in a "Needs human" folder, never deleted, every filing can be undone.
+6. **To confirm with the firm:** who gets failure alerts, where files live for real (SharePoint, Australia), and how "signed" is recorded without DocuSign.

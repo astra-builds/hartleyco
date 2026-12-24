@@ -38,15 +38,18 @@ Also: no new app for clients to log into (clients just keep emailing); staff UI 
 
 Document types to classify (case study s8.3): income statement, bank interest, dividends, share trades, managed fund statement, crypto report, rental statement, loan interest, depreciation schedule, receipts, private health statement, donations, other. (Dataset also has logbook summary, WFH hours, supplier invoices, sales summary, bank export - map to checklist items / "other" and decide with Mehrab.)
 
-## 4. Open questions for Mehrab (case study says: ask, don't guess)
-1. **Financial year mismatch**: PDF text says 2026-27 (file pattern `C-0412_2026-27_...`, "check year matches 2026-27") but the dataset and emails are all FY **2025-26** (returns lodged Jul 2026+). Assumption until told: FY is a config value, default `2025-26` for the dataset. CONFIRM.
-2. **Which is the acceptance test pack?** PDF s8/s10 says 8 clients / 16 docs / 12 emails / 14 traps; the dataset has 60 clients / 319 emails. Assumption: build against full set, and carve an 8-client acceptance subset. Ask which 8.
-3. Sole traders / companies / trusts in scope? PDF says "individual tax returns only" (sole traders lodge individual returns with business income). Assumption: employees, investors, rental owners (+ sole traders as individual returns; companies/trusts out). CONFIRM.
-4. Who receives failure alerts and the daily summary (address, channel)? Alert deadline = 15 min.
-5. Where do files/logs live in the pilot (local encrypted disk vs SharePoint AU)? Real firm uses Outlook/M365 + SharePoint, pilot uses Gmail - keep the mail/storage layer behind an interface so M365 swap is cheap.
-6. Is AI on redacted text via Claude on **AWS Bedrock Sydney (ap-southeast-2)** acceptable under Linda's data rules? Fallback: rules-only classifier + local OCR (no cloud AI at all).
-7. The raw email already in the inbox still contains the TFN typed by the client. Out of pilot scope to alter the mailbox? (success measure = zero TFNs in plain email folders going forward -> likely need a "quarantine/delete original after redacted copy filed" decision.)
-8. Rollback policy and unreadable-document policy (default proposed: park in `NeedsHuman/`, never delete originals from the mailbox, every filing reversible via log).
+## 4. Open questions -> now DECISIONS (full register: `docs/decisions.md`)
+We cannot ask the (fictional) client, so each question was settled by evidence, text of the case study, or the safest default, and made a setting in `src/hartley/config.py`. Only items marked **Confirm** need the real client at go-live.
+1. FY mismatch: RESOLVED by evidence. All data is 2025-26; `config.fy` default `2025-26`; documents also checked by their own dates.
+2. Acceptance pack: DECIDED. 8 clients (+1 reserve) in `docs/acceptance.md`.
+3. Scope: RESOLVED by text. In = employee/investor/rental/sole_trader; out = company/trust (`config.in_scope_types`).
+4. Alert recipients: **Confirm**. Empty default; system must refuse to run unattended until set (`config.alert_to`).
+5. Storage: **Confirm**. Local folders behind an interface; SharePoint AU later.
+6. Cloud AI: RESOLVED (moot). Pilot is rules-only, `config.llm_enabled=False`.
+7. Typed TFN in original email: **Confirm**. We never modify the mailbox (`modify_mailbox` locked off); staff get a warning.
+8. Rollback/unreadable: DECIDED. Park in `NeedsHuman/`, never delete originals, filings undoable from the audit log.
+9. Waiting-on-signature source: **Confirm** (derived from sent "ready to sign" emails + manual tick).
+Locked safety rules (no setting can relax): send requires approval; mailbox never modified.
 
 ## 5. Architecture (proposed - confirm in Week 1 design note)
 ```
@@ -70,7 +73,7 @@ Cost model to produce in Week 1: 140 emails/day x ~1.5 attachments; local OCR/ru
 
 ## 6. Phase plan (maps to the 8-week deliverables, s9)
 **Phase 0 - Setup & discovery (DONE except user actions below).** Tooling, privacy skill, deny rules, this file.
-**Phase 1 - Week 1: Design note (1 page, `docs/design-note.md`).** STATUS: draft written, awaiting Mehrab's answers. Tools, where data is stored, how redaction works, what happens on step failure, cost per month at 140 emails/day, answers/assumptions for section 4 questions. Get Mehrab's answers.
+**Phase 1 - Week 1: Design note (1 page, `docs/design-note.md`).** STATUS: written; open questions settled as decisions (`docs/decisions.md`). Tools, where data is stored, how redaction works, what happens on step failure, cost per month at 140 emails/day, answers/assumptions for section 4 questions. Get Mehrab's answers.
 **Phase 2 - Weeks 2-3: Intake on test inbox.** (a) Gmail connection (read + label only), (b) email parser + client matcher [DONE: `src/hartley/mail.py`, `src/hartley/clients.py`; only exact email auto-matches, name/subject-ref = staff confirm; dataset: 315 auto, 4 unknown senders], (c) extractors (PDF/OCR/csv/xlsx) [DONE: `src/hartley/extract.py` - redacts on every path, scanned-PDF OCR fallback, blur/OCR-confidence "unreadable" flag, broken/unsupported files flagged never raised. NOTE: no truly blurry photo in dataset; Receipt_3668 looks cropped but readable - detect cut-off in classifier via missing expected fields], (d) **redaction module built test-first** [DONE: `src/hartley/redact.py` (text/PDF true-redaction/photo black-box, fail-closed `RedactionError`, `contains_sensitive` guard), `src/hartley/ocr.py`; tests in `tests/test_redact_*.py`; dataset: 4 PDFs + 9 emails detected, 0 false positives] with a corpus of every TFN/Medicare/BSB shape in the data (acceptance #2: grep entire output tree, logs and prompts for `123 456 782` and the Medicare number - zero hits), (e) classifier + FY check [DONE: `src/hartley/classify.py` rules-only, content-based (dataset 100% from content alone); flags wrong_year, other_person, non_tax, incomplete (page X of N, receipt w/o total), missing_purchase_record, incomplete_history. "Rental missing page 2" trap not present in dataset - likely in acceptance pack; rule tested synthetically], (f) duplicate/quality/safety flags [DONE: `src/hartley/safety.py` - blocks injection/bank-change/phishing; routes tax questions + typed figures to accountant; ATO requests, unhappy clients (pauses reminders), general questions, wrong-file, new enquiries to staff; TFN-in-email warning; per-client DuplicateIndex (exact + same content). Dataset: exactly 0246/0280/0312 blocked, 31 duplicates], (g) rename + file, (h) audit log. Gate: run all incoming emails, >=90% correct or flagged, **0 silent errors**.
 **Phase 3 - Week 4: Checklist + dashboard.** Checklist from `Profiles` / `Required docs`; statuses; Streamlit one-screen page; includes client who sent nothing; waiting-on-signature source decided (DocuSign unavailable -> from sent "ready to sign" emails + a manual mark, ask Mehrab).
 **Phase 4 - Week 5: Reminder drafts + approval.** Draft lists exactly what's missing; staff approve in dashboard; Gmail send scope added only now; tone escalates reminder 1->3, then "call client" flag; verify nothing sends unapproved (check Sent folder).

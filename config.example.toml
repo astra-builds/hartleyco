@@ -1,0 +1,8 @@
+# Copy to config.toml and edit. Anything omitted uses the safe default (see docs/decisions.md).
+fy = "2025-26"
+in_scope_types = ["employee", "investor", "rental", "sole_trader"]
+alert_to = []            # REQUIRED before running unattended, e.g. ["ops@firm.example"]
+alert_within_minutes = 15
+max_reminders = 3
+llm_enabled = false      # no cloud AI in the pilot
+park_dir = "NeedsHuman"

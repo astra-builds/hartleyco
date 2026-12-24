@@ -17,3 +17,4 @@ output/
 # client materials never go to the (public) remote
 Hartley_Co_Full_Dataset/
 Hartley_and_Co_Case_Study.pdf
+config.toml
