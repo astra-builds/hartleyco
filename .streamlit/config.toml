@@ -1,0 +1,8 @@
+[server]
+address = "127.0.0.1"     # this machine only: client data never leaves it
+headless = true
+enableCORS = true
+[browser]
+gatherUsageStats = false  # no usage data sent anywhere
+[client]
+toolbarMode = "minimal"
