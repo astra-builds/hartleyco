@@ -52,6 +52,19 @@ class EmailOutcome:
     attachments: list[AttachmentOutcome] = field(default_factory=list)
 
 
+def _outgoing_kind(subject: str) -> str:
+    s = subject.lower()
+    if "ready to sign" in s:
+        return "ready_to_sign"
+    if "signature needed" in s:
+        return "signature_reminder"
+    if "still missing documents" in s or s.startswith("reminder"):
+        return "document_reminder"
+    if "documents we need" in s:
+        return "document_request"
+    return "other"
+
+
 def _clean(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name)[:80] or "file"
 
@@ -67,7 +80,7 @@ class Pipeline:
         self.dups = DuplicateIndex()
         self._done: set[str] = set()
         for e in self.log.entries():   # rebuild memory from the log
-            if e["action"] == "email_done":
+            if e["action"] in ("email_done", "skipped_outgoing"):
                 self._done.add(e["msg"])
             if e["action"] in ("filed", "parked", "duplicate") and e["detail"].get("orig_sha256"):
                 self.dups.seed(e["detail"].get("dup_key", e["client"]), e["detail"]["orig_sha256"],
@@ -81,12 +94,14 @@ class Pipeline:
         mail = parse_eml(raw, firm_address=self.config.firm_address)
         if AuditLog.msg_key(mail.message_id) in self._done:
             return EmailOutcome(mail.message_id, "already_processed")
-        if mail.is_outgoing:
-            self.log.write("skipped_outgoing", message_id=mail.message_id)
-            self._done.add(AuditLog.msg_key(mail.message_id))
-            return EmailOutcome(mail.message_id, "skipped_outgoing")
-
         match = match_client(mail, self.clients)
+        sent_at = mail.date.isoformat() if mail.date else None
+        if mail.is_outgoing:
+            self.log.write("skipped_outgoing", client=match.ref, message_id=mail.message_id,
+                           detail={"kind": _outgoing_kind(mail.subject), "sent_at": sent_at})
+            self._done.add(AuditLog.msg_key(mail.message_id))
+            return EmailOutcome(mail.message_id, "skipped_outgoing", match.ref, match)
+
         safety = check_email(mail, match)
         out = EmailOutcome(mail.message_id, "blocked" if safety.block else "done", match.ref, match, safety)
 
@@ -103,7 +118,7 @@ class Pipeline:
             out.status = "needs_human"          # no email_done: it will be retried
             return out
         self.log.write("email_done", client=match.ref, message_id=mail.message_id, detail={
-            "match": match.method, "needs_review": match.needs_review, "flags": list(safety.flags),
+            "sent_at": sent_at, "match": match.method, "needs_review": match.needs_review, "flags": list(safety.flags),
             "warnings": list(safety.warnings), "route_to": safety.route_to, "blocked": safety.block,
             "pause_reminders": safety.pause_reminders,
             "attachments": {a.status: sum(x.status == a.status for x in out.attachments) for a in out.attachments}})

@@ -4,6 +4,7 @@ Every entry is scanned for identifiers before it is written; a hit refuses the w
 (fail closed). Message IDs are stored only as a short hash."""
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 from collections.abc import Callable
@@ -14,7 +15,7 @@ from .redact import RedactionError, contains_sensitive
 
 # Machine-generated hex values we produce ourselves: excluded from the identifier scan
 # because random hex can contain digit runs that merely look like a TFN.
-_HEX_FIELDS = {"hash", "prev", "msg", "run_id", "orig_sha256", "text_key", "sha256"}
+_HEX_FIELDS = {"hash", "prev", "msg", "run_id", "orig_sha256", "text_key", "sha256", "alert"}
 
 
 def _scan_text(entry: dict) -> str:
@@ -50,18 +51,29 @@ class AuditLog:
 
     def write(self, action: str, *, client: str | None = None, file: str | None = None,
               message_id: str | None = None, detail: dict | None = None) -> dict:
-        es = self.entries()
-        entry = {"seq": len(es) + 1, "ts": self._now().isoformat(), "run_id": self.run_id, "action": action,
-                 "client": client, "file": file, "detail": detail or {}, "prev": es[-1]["hash"] if es else "0" * 64}
-        if message_id is not None:
-            entry["msg"] = self.msg_key(message_id)
-        if contains_sensitive(_scan_text(entry)):
-            raise RedactionError("audit entry contains identifier-shaped text; not written")
-        entry["hash"] = _digest(entry)
-        with open(self.path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            fh.flush()
-        return entry
+        """Append one entry. A file lock makes this safe with several writers (pipeline + dashboard)."""
+        with open(self.path, "a+", encoding="utf-8") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                fh.seek(0)
+                last = None
+                for line in fh:
+                    if line.strip():
+                        last = json.loads(line)
+                entry = {"seq": (last["seq"] + 1) if last else 1, "ts": self._now().isoformat(),
+                         "run_id": self.run_id, "action": action, "client": client, "file": file,
+                         "detail": detail or {}, "prev": last["hash"] if last else "0" * 64}
+                if message_id is not None:
+                    entry["msg"] = self.msg_key(message_id)
+                if contains_sensitive(_scan_text(entry)):
+                    raise RedactionError("audit entry contains identifier-shaped text; not written")
+                entry["hash"] = _digest(entry)
+                fh.seek(0, 2)
+                fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                fh.flush()
+                return entry
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
 
     def verify(self) -> bool:
         prev = "0" * 64

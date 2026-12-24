@@ -64,3 +64,17 @@ def pdf_bytes(text: str) -> bytes:
 def interest_pdf(holder="Nate Hossain", period="1 July 2025 - 30 June 2026", bank="Southern Star Bank", extra=""):
     return pdf_bytes(f"SAMPLE - FICTIONAL\n{bank} (fictional)\nFictional organisation - for software testing only\n"
                      f"Interest Summary {period}\nAccount holder: {holder}\nInterest earned $816.60\n{extra}")
+
+
+@pytest.fixture(scope="session")
+def inbox_run(tmp_path_factory):
+    """The whole fictional inbox run once through the pipeline; shared by every test module."""
+    import glob
+
+    from hartley.clients import load_clients
+    from hartley.config import Config
+    from hartley.pipeline import Pipeline
+    root = tmp_path_factory.mktemp("inbox") / "out"
+    p = Pipeline(root, load_clients(DATA), Config(), run_id="full")
+    outcomes = [p.process_email(Path(f).read_bytes()) for f in sorted(glob.glob(str(DATA / "emails/eml/*.eml")))]
+    return root, p, outcomes

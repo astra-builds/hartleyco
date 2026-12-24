@@ -69,3 +69,24 @@ def test_reopening_continues_the_chain(tmp_path):
     log2.write("two")
     assert [e["seq"] for e in log2.entries()] == [1, 2] and log2.verify()
     assert [e["run_id"] for e in log2.entries()] == ["r1", "r2"]
+
+
+def test_two_writers_at_once_keep_the_chain_intact(tmp_path):
+    """The pipeline and the dashboard both append to the same log."""
+    import threading
+    p = tmp_path / "a.jsonl"
+    def work(name):
+        log = AuditLog(p, run_id=name, now=T)
+        for i in range(40):
+            log.write("step", detail={"i": i})
+    ts = [threading.Thread(target=work, args=(f"w{n}",)) for n in range(4)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    log = AuditLog(p, run_id="check", now=T)
+    assert len(log.entries()) == 160 and log.verify()
+
+
+def test_alert_key_is_not_scanned_as_an_identifier(tmp_path):
+    log = AuditLog(tmp_path / "a.jsonl", run_id="r1", now=T)
+    for _ in range(200):
+        log.write("dismissed", detail={"alert": "ab123456789cd" + "e" * 3})

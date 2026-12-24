@@ -1,4 +1,3 @@
-import glob
 import json
 import re
 from pathlib import Path
@@ -171,15 +170,6 @@ def test_undo_whole_run(pipe, tmp_path):
 
 
 # ---------------- the whole inbox ----------------
-@pytest.fixture(scope="module")
-def inbox_run(tmp_path_factory):
-    from hartley.clients import load_clients
-    root = tmp_path_factory.mktemp("inbox") / "out"
-    p = Pipeline(root, load_clients(DATA), Config(), run_id="full")
-    outcomes = [p.process_email(Path(f).read_bytes()) for f in sorted(glob.glob(str(DATA / "emails/eml/*.eml")))]
-    return root, p, outcomes
-
-
 def test_inbox_every_attachment_is_accounted_for(inbox_run):
     _, _, outcomes = inbox_run
     atts = [a for o in outcomes for a in o.attachments]
@@ -239,3 +229,28 @@ def test_inbox_no_identifier_anywhere_in_output_tree(inbox_run):
             text = p.read_text(errors="ignore")
         digits = re.sub(r"[ \-.]", "", text)
         assert not [n for n in needles if n in digits], str(p.relative_to(root))
+
+
+def test_outgoing_mail_is_logged_with_kind_and_date_for_the_dashboard(pipe):
+    for subj, kind in [("Your tax return is ready to sign", "ready_to_sign"), ("Reminder: signature needed", "signature_reminder"),
+                       ("Reminder: still missing documents (C-0004)", "document_reminder"),
+                       ("Your 2025-26 tax return - documents we need (C-0004)", "document_request"), ("Hello", "other")]:
+        pipe.process_email(make_eml(frm=f"Tash <{FIRM}>", to="Nate <nate@example.com>", subject=subj, msg_id=f"<o{kind}@x>"))
+    es = [e for e in pipe.log.entries() if e["action"] == "skipped_outgoing"]
+    assert [e["detail"]["kind"] for e in es] == ["ready_to_sign", "signature_reminder", "document_reminder",
+                                                 "document_request", "other"]
+    assert all(e["client"] == "C-0004" and e["detail"]["sent_at"].startswith("2026-07-06") for e in es)
+
+
+def test_incoming_done_entry_carries_the_date_the_client_sent_it(pipe):
+    pipe.process_email(mail([("a.pdf", PDF, interest_pdf())]))
+    done = next(e for e in pipe.log.entries() if e["action"] == "email_done")
+    assert done["detail"]["sent_at"].startswith("2026-07-06")
+
+
+def test_restart_does_not_log_outgoing_mail_twice(tmp_path):
+    raw = make_eml(frm=f"Tash <{FIRM}>", to="Nate <nate@example.com>", subject="Reminder: still missing documents (C-0004)", msg_id="<o1@x>")
+    Pipeline(tmp_path / "out", ROSTER, Config(), run_id="r1").process_email(raw)
+    p2 = Pipeline(tmp_path / "out", ROSTER, Config(), run_id="r2")
+    assert p2.process_email(raw).status == "already_processed"
+    assert sum(e["action"] == "skipped_outgoing" for e in p2.log.entries()) == 1

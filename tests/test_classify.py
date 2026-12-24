@@ -157,3 +157,16 @@ def test_dataset_accuracy_content_only():
         else:
             wrong.append((Path(f).name, r.doc_type))
     assert right == total, wrong
+
+
+def test_business_expense_summary_is_its_own_type():
+    r = classify(doc("Self-prepared (client)", "Expense summary 2025-26\nBusiness: Grainline Carpentry\nTotal expenses $12,000.00"),
+                 client=cl("Yasmin Haddad"), fy="2025-26")
+    assert r.doc_type == "business_expenses"
+    from hartley.filing import build_name
+    assert "_BusinessExpenses_" in build_name("C-0048", "2025-26", "business_expenses", "X", ".pdf")
+
+
+def test_income_summary_still_business_income():
+    r = classify(doc("Grainline Carpentry", "Income summary 2025-26\nTotal sales (incl GST) $1"), client=cl("Yasmin Haddad"), fy="2025-26")
+    assert r.doc_type == "business_income"

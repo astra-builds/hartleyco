@@ -21,7 +21,7 @@ TYPE_LABELS = {
     "share_trades": "ShareTrades", "managed_fund": "ManagedFund", "crypto": "Crypto", "rental": "RentalStatement",
     "loan_interest": "LoanInterest", "depreciation": "Depreciation", "receipts": "Receipt",
     "private_health": "PrivateHealth", "donations": "Donation", "logbook": "Logbook", "wfh_log": "WFHLog",
-    "business_income": "BusinessIncome", "supplier_invoice": "SupplierInvoice", "bank_export": "BankExport",
+    "business_income": "BusinessIncome", "business_expenses": "BusinessExpenses", "supplier_invoice": "SupplierInvoice", "bank_export": "BankExport",
     "other": "Other",
 }
 

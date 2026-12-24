@@ -27,6 +27,7 @@ RULES: list[tuple[str, re.Pattern[str]]] = [(t, re.compile(p, re.IGNORECASE | re
     ("donations", r"donation|\bDGR\b|tax deductible receipt"),
     ("logbook", r"log ?book"),
     ("wfh_log", r"\bWFH\b|work(ing)? from home"),
+    ("business_expenses", r"expenses? summary|total expenses"),
     ("business_income", r"(income|sales) summary|total sales"),
     ("bank_export", r"\A\s*date\s*,.*amount"),
     ("supplier_invoice", r"\binv\s?\d+|tax invoice|supplies\b"),
