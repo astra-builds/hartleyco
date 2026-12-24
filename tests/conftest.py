@@ -52,3 +52,15 @@ def att(name, ctype, data):
 
     from hartley.mail import Attachment
     return Attachment(name, ctype, hashlib.sha256(data).hexdigest(), len(data), data)
+
+
+def pdf_bytes(text: str) -> bytes:
+    import pymupdf
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), text, fontsize=12)
+    return doc.tobytes()
+
+
+def interest_pdf(holder="Nate Hossain", period="1 July 2025 - 30 June 2026", bank="Southern Star Bank", extra=""):
+    return pdf_bytes(f"SAMPLE - FICTIONAL\n{bank} (fictional)\nFictional organisation - for software testing only\n"
+                     f"Interest Summary {period}\nAccount holder: {holder}\nInterest earned $816.60\n{extra}")

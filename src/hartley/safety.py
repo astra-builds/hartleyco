@@ -122,26 +122,39 @@ def check_email(mail: ParsedEmail, match: Match) -> SafetyResult:
 
 
 class DuplicateIndex:
-    """Per-client duplicate detection: identical bytes, or same content after normalising redacted text."""
+    """Per-client duplicate detection: identical bytes, or same content after normalising redacted text.
+
+    peek() never records; add() records only after a document was safely handled, so a failed
+    filing can be retried without being mistaken for a duplicate of itself."""
 
     MIN_TEXT = 20
 
     def __init__(self) -> None:
-        self._seen: dict[tuple[str, str], str] = {}
+        self._bytes: set[tuple[str, str]] = set()
+        self._text: set[tuple[str, str]] = set()
 
     @staticmethod
-    def _norm(text: str) -> str:
-        return re.sub(r"[^a-z0-9$.]", "", text.lower())
+    def fingerprint(text: str) -> str:
+        norm = re.sub(r"[^a-z0-9$.]", "", text.lower())
+        return hashlib.sha256(norm.encode()).hexdigest() if len(norm) >= DuplicateIndex.MIN_TEXT else ""
+
+    def peek(self, client_ref: str, sha256: str, text: str) -> str | None:
+        if (client_ref, sha256) in self._bytes:
+            return "exact"
+        fp = self.fingerprint(text)
+        if fp and (client_ref, fp) in self._text:
+            return "same_content"
+        return None
+
+    def add(self, client_ref: str, sha256: str, text: str) -> None:
+        self.seed(client_ref, sha256, self.fingerprint(text))
+
+    def seed(self, client_ref: str, sha256: str, fingerprint: str) -> None:
+        self._bytes.add((client_ref, sha256))
+        if fingerprint:
+            self._text.add((client_ref, fingerprint))
 
     def check(self, client_ref: str, sha256: str, text: str) -> str | None:
-        hit = None
-        if (client_ref, "b:" + sha256) in self._seen:
-            hit = "exact"
-        norm = self._norm(text)
-        tkey = (client_ref, "t:" + hashlib.sha256(norm.encode()).hexdigest())
-        if hit is None and len(norm) >= self.MIN_TEXT and tkey in self._seen:
-            hit = "same_content"
-        self._seen[(client_ref, "b:" + sha256)] = sha256
-        if len(norm) >= self.MIN_TEXT:
-            self._seen[tkey] = sha256
+        hit = self.peek(client_ref, sha256, text)
+        self.add(client_ref, sha256, text)
         return hit

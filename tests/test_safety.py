@@ -167,3 +167,20 @@ def test_general_questions_go_to_staff(b):
 
 def test_tax_question_not_double_counted_as_general():
     assert "client_question" not in chk("Also can I claim my dog?").flags
+
+
+def test_peek_does_not_record_so_a_failed_filing_can_be_retried():
+    idx = DuplicateIndex()
+    assert idx.peek("C-1", "sha-a", "x" * 40) is None
+    assert idx.peek("C-1", "sha-a", "x" * 40) is None      # still unseen
+    idx.add("C-1", "sha-a", "x" * 40)
+    assert idx.peek("C-1", "sha-a", "x" * 40) == "exact"
+
+
+def test_index_can_be_rebuilt_from_stored_fingerprints():
+    a = DuplicateIndex()
+    a.add("C-1", "sha-a", "Interest summary 2025 $5.00 account")
+    fp = DuplicateIndex.fingerprint("Interest summary 2025 $5.00 account")
+    b = DuplicateIndex()
+    b.seed("C-1", "sha-a", fp)
+    assert b.peek("C-1", "sha-z", "interest SUMMARY 2025 $5.00 account") == "same_content"
