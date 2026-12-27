@@ -143,3 +143,45 @@ def test_empty_system_still_opens(tmp_path, monkeypatch):
     monkeypatch.setenv("HARTLEY_DATA", str(DATA))
     at = AppTest.from_file(APP, default_timeout=60).run()
     assert not at.exception and metrics(at)["Missing items"] == 52
+
+
+def _entries(app):
+    return AuditLog(app.out / "audit" / "audit.jsonl", run_id="x").entries()
+
+
+def test_reminders_waiting_for_approval_are_listed(app):
+    assert "reminders ready for your ok" in " ".join(e.label.lower() for e in app.expander)
+    assert any(t.key and t.key.startswith("rem_body_") for t in app.text_area)
+
+
+def test_approving_a_reminder_needs_a_name_and_sends_nothing(app):
+    assert app.button(key="rem_approve_0").disabled
+    app.selectbox(key="who").set_value("Tash").run()
+    app.button(key="rem_approve_0").click().run()
+    acts = [e["action"] for e in _entries(app)]
+    assert acts[-1] == "reminder_approved" and "reminder_sent" not in acts
+    assert _entries(app)[-1]["detail"]["by"] == "Tash"
+
+
+def test_staff_can_edit_before_approving(app):
+    app.selectbox(key="who").set_value("Tash").run()
+    app.text_area(key="rem_body_0").set_value("Hi, short version please.").run()
+    app.button(key="rem_approve_0").click().run()
+    assert _entries(app)[-1]["detail"]["body"] == "Hi, short version please."
+
+
+def test_not_now_records_a_rejection(app):
+    app.selectbox(key="who").set_value("Linda").run()
+    app.button(key="rem_reject_0").click().run()
+    assert _entries(app)[-1]["action"] == "reminder_rejected"
+
+
+def test_approve_all_records_one_approval_each(app):
+    app.selectbox(key="who").set_value("Tash").run()
+    n = sum(1 for t in app.text_area if t.key.startswith("rem_body_"))
+    app.button(key="rem_approve_all").click().run()
+    assert sum(e["action"] == "reminder_approved" for e in _entries(app)) == n
+
+
+def test_phone_call_list_shown(app):
+    assert "phone these clients" in " ".join(e.label.lower() for e in app.expander)

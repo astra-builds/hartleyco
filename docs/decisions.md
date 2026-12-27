@@ -15,4 +15,6 @@ The client's questions we could not ask. For each: what we decided, why, and how
 | 9 | Waiting-on-signature source (DocuSign not available) | Derived from sent "ready to sign" emails + a manual "signed" tick on the dashboard | No DocuSign access in the pilot | **Confirm** | dashboard |
 | 10 | Dataset-only document kinds (logbook, WFH diary, supplier invoice, sales summary, bank export) | Treated as their own types; mapped to checklist items | Real clients send them; "other" would hide them | Our decision | `src/hartley/classify.py` |
 
+| 11 | How approved reminders leave the building in the pilot | Written to a local outbox folder as email files, not emailed | No send permission yet; gives an inspectable "sent folder" for acceptance check 7 | Our decision | `cli send-reminders --outbox`; Gmail transport later |
+
 **Locked safety rules (cannot be relaxed by any setting):** nothing is sent without staff approval; the mailbox is never modified.

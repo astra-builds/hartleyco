@@ -2,8 +2,9 @@
 
 Run:  HARTLEY_OUT=output/demo uv run streamlit run src/hartley/dashboard.py
 Shows who is ready, who is missing what, who has not signed, and what needs a person.
-It reads the audit log; staff can only tick/accept/dismiss (each recorded with a name).
-There is deliberately no way to send anything to a client from this screen."""
+It reads the audit log; staff can only tick/accept/dismiss and approve reminder drafts
+(each recorded with a name). Approving does not send: a separate job sends approved
+drafts only. There is deliberately no way to send anything to a client from this screen."""
 from __future__ import annotations
 
 import os
@@ -13,11 +14,19 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from hartley.actions import ActionError, accept_document, dismiss, mark_signed
+from hartley.actions import (
+    ActionError,
+    accept_document,
+    approve_reminder,
+    dismiss,
+    mark_signed,
+    reject_reminder,
+)
 from hartley.audit import AuditLog
 from hartley.checklist import ClientView, build_view
 from hartley.clients import load_clients
 from hartley.config import load_config
+from hartley.reminders import pending, plan_reminders
 
 STAFF = ("Linda", "Raj", "Mei", "Sharon", "Tash")
 STATUS = {
@@ -90,6 +99,8 @@ def main() -> None:
                 if st.button("Mark as looked at", key=f"un_dismiss_{i}", disabled=not who):
                     _do(lambda u=u: dismiss(log, None, u.key, who))
 
+    _reminders(view, clients, log, cfg, today, who)
+
     choice = st.radio("Show", list(FILTERS), horizontal=True, key="filter", label_visibility="collapsed")
     want = FILTERS[choice]
     shown = [v for v in view.clients if v.status != "out_of_scope" and (want is None or v.status == want)]
@@ -118,6 +129,37 @@ def main() -> None:
                            format_func=lambda r: f"{view.by_ref[r].name} ({r})")
         with st.container(height=430, border=False):
             _detail(view.by_ref[ref], log, who)
+
+
+def _reminders(view, clients, log: AuditLog, cfg, today, who: str) -> None:
+    drafts = pending(plan_reminders(view, clients, log.entries(), cfg, today=today), log.entries())
+    emails = [d for d in drafts if d.kind != "call"]
+    calls = [d for d in drafts if d.kind == "call"]
+    if emails:
+        with st.expander(f"📨 {len(emails)} reminders ready for your OK - nothing goes to a client until you approve",
+                         expanded=False):
+            st.caption("Read each one, change the wording if you like, then Approve. Approved reminders are sent "
+                       "by the system afterwards. 'Not now' skips it.")
+            if st.button(f"Approve all {len(emails)} as written", key="rem_approve_all", disabled=not who):
+                def all_():
+                    for d in emails:
+                        approve_reminder(log, d, who)
+                _do(all_)
+            for i, d in enumerate(emails):
+                name = view.by_ref[d.ref].name if d.ref in view.by_ref else d.ref
+                st.markdown(f"**{name} ({d.ref})** - {d.subject}  \n_to {d.to} · {', '.join(d.reasons)}_")
+                body = st.text_area("Reminder text", d.body, key=f"rem_body_{i}", height=180,
+                                    label_visibility="collapsed")
+                cols = st.columns(2)
+                if cols[0].button("Approve", key=f"rem_approve_{i}", disabled=not who,
+                                  help=None if who else "Choose your name above first"):
+                    _do(lambda d=d, body=body: approve_reminder(log, d, who, body=body))
+                if cols[1].button("Not now", key=f"rem_reject_{i}", disabled=not who):
+                    _do(lambda d=d: reject_reminder(log, d, who, reason="not now"))
+    if calls:
+        with st.expander(f"📞 Phone these clients ({len(calls)}) - 3 reminders sent with no reply", expanded=False):
+            for d in calls:
+                st.write(f"{d.subject} - " + "; ".join(d.reasons))
 
 
 def _do(fn) -> None:

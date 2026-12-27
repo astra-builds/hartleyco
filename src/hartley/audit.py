@@ -15,7 +15,7 @@ from .redact import RedactionError, contains_sensitive
 
 # Machine-generated hex values we produce ourselves: excluded from the identifier scan
 # because random hex can contain digit runs that merely look like a TFN.
-_HEX_FIELDS = {"hash", "prev", "msg", "run_id", "orig_sha256", "text_key", "sha256", "alert"}
+_HEX_FIELDS = {"hash", "prev", "msg", "run_id", "orig_sha256", "text_key", "sha256", "alert", "draft_id"}
 
 
 def _scan_text(entry: dict) -> str:
