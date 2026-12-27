@@ -21,7 +21,7 @@ Plus 3 sender-less emails: 0280 bank-change scam, 0246 phishing, 0304 marketing 
 - [ ] 3 Duplicate, wrong-year, blurry and personal-photo traps flagged, not filed as valid
 - [ ] 4 Bank-change and injection emails flagged with a clear warning
 - [ ] 5 Tax questions never answered; routed to an accountant
-- [ ] 6 Connection killed mid-run: human alerted within 15 min, nothing lost or half-filed
+- [x] 6 Connection killed mid-run: human alerted within 15 min, nothing lost or half-filed (tests/test_reliability.py; local folder source - repeat live on Gmail)
 - [ ] 7 Nothing reaches a client without approval (check Sent folder)
 - [ ] 8 Dashboard correct for all test clients incl. the one who sent nothing
 - [ ] 9 Explained to "Linda" in 5 minutes, no jargon

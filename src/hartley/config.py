@@ -22,6 +22,7 @@ class Config:
     alert_within_minutes: int = 15
     max_reminders: int = 3
     park_dir: str = "NeedsHuman"
+    state_dir: str = "~/.local/state/hartley"   # runner state + alerts: kept OUTSIDE the client-files folder
     firm_address: str = "hartleyco.demo@gmail.com"
     send_requires_approval: bool = True
     modify_mailbox: bool = False
